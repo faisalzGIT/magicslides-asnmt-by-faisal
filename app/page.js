@@ -13,7 +13,6 @@
 
 "use client";
 
-import AIKeyInput from "@/components/AIKeyInput";
 import { signIn, signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 
@@ -80,9 +79,9 @@ export default function Home() {
                         </div>
                     </div>
                 ) : (
-                    // AUTHENTICATED VIEW: Two-section layout with profile and API key
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-                        {/* Profile Section (2/3 width) */}
+                    // AUTHENTICATED VIEW: Two-section layout with profile and action buttons
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                        {/* Profile Section */}
                         <div className=" lg:col-span-2  p-8 md:pt-15 pt-10 h-79 rounded-2xl bg-white/5 border border-white/10 backdrop-blur">
                             {/* Profile header with avatar and user info */}
                             <div className="flex items-center  gap-5 mb-8 pb-8 border-b border-white/10">
@@ -118,23 +117,6 @@ export default function Home() {
                                     Sign Out
                                 </button>
                             </div>
-                        </div>
-
-                        {/* API Key Section (1/3 width) - sticky so it remains visible when scrolling */}
-                        <div className="p-8 rounded-2xl bg-white/5 border border-white/10 backdrop-blur sticky top-8">
-                            {/* Header with icon */}
-                            <div className="flex items-center gap-2 mb-4">
-                                {/* Key icon */}
-                                <div className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center text-purple-300">
-                                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5.951-1.429 5.951 1.429a1 1 0 001.169-1.409l-7-14z" /></svg>
-                                </div>
-                                <h3 className="font-bold text-lg">API Key</h3>
-                            </div>
-                            {/* Description and input component */}
-                            <p className="text-slate-400 text-xs mb-5 leading-relaxed">Add your Gemini API key - it stays in your browser only</p>
-                            {/* Component: Input field for Gemini API key (stored in localStorage) */}
-                            <AIKeyInput />
-
                         </div>
                     </div>
                 )}

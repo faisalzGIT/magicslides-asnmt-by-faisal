@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 
 export async function POST(req) {
     try {
-        const { emails, apiKey } = await req.json();
+        const { emails } = await req.json();
+
+        const apiKey = process.env.GEMINI_API_KEY;
 
         if (!apiKey) {
-            return NextResponse.json({ error: "Missing Gemini API key" }, { status: 400 });
+            return NextResponse.json({ error: "Missing Gemini API key in environment" }, { status: 500 });
         }
 
         const classifiedEmails = await Promise.all(

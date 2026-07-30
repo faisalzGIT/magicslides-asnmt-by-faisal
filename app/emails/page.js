@@ -40,17 +40,10 @@ export default function EmailsPage() {
     const classifyEmails = async () => {
         setClassifying(true);
         try {
-            const apiKey = localStorage.getItem("gemini_ai_api_key");
-            if (!apiKey) {
-                alert("Please enter your Gemini API key first!");
-                setClassifying(false);
-                return;
-            }
-
             const res = await fetch("/api/classifyEmails", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ emails, apiKey }),
+                body: JSON.stringify({ emails }),
             });
 
             const data = await res.json();
@@ -94,10 +87,10 @@ export default function EmailsPage() {
                         id="emailCount"
                         value={emailCount}
                         onChange={(e) => setEmailCount(Number(e.target.value))}
-                        className="border rounded-md px-2 py-1 text-sm"
+                        className="border  rounded-md px-2 py-1 text-sm"
                     >
                         {[10, 15, 20, 25, 30].map((num) => (
-                            <option key={num} value={num}>{num}</option>
+                            <option key={num} className="bg-black p-1 rounded-2xl border-gray-300" value={num}>{num}</option>
                         ))}
                     </select>
                 </div>
