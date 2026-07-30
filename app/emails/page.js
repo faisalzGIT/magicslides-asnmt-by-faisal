@@ -8,7 +8,8 @@ export default function EmailsPage() {
     const [loading, setLoading] = useState(false);
     const [classifying, setClassifying] = useState(false);
     const [error, setError] = useState("");
-    const [emailCount, setEmailCount] = useState(15);
+    const MAX_CLASSIFY = 15;
+    const [emailCount, setEmailCount] = useState(10);
     const [selectedEmail, setSelectedEmail] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -47,8 +48,14 @@ export default function EmailsPage() {
             });
 
             const data = await res.json();
-            console.log("Classify response:", data);
-            setEmails(data?.classifiedEmails || data || []);
+            console.log("Classify response:", res.status, data);
+
+            if (!res.ok) {
+                const msg = data?.error || `Classification failed (status ${res.status})`;
+                setError(msg);
+            } else {
+                setEmails(data?.classifiedEmails || []);
+            }
         } catch (err) {
             console.error("Error classifying emails:", err);
             setError("Failed to classify emails.");
@@ -109,7 +116,17 @@ export default function EmailsPage() {
                 <button
                     onClick={classifyEmails}
                     className="border px-4 py-2 rounded-md hover:bg-gray-100 disabled:opacity-60"
-                    disabled={classifying}
+                    disabled={
+                        classifying ||
+                        emails.length === 0 ||
+                        emails.length > MAX_CLASSIFY ||
+                        emailCount > MAX_CLASSIFY
+                    }
+                    title={
+                        emails.length > MAX_CLASSIFY
+                            ? `Too many emails to classify at once. Reduce to ${MAX_CLASSIFY} or fewer.`
+                            : undefined
+                    }
                 >
                     {classifying ? "Classifying..." : "Classify Emails"}
                 </button>
