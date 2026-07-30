@@ -46,6 +46,7 @@ export default function EmailsPage() {
     // Classify emails
     const classifyEmails = async () => {
         setClassifying(true);
+        setError("");
         try {
             const res = await fetch("/api/classifyEmails", {
                 method: "POST",
@@ -59,12 +60,17 @@ export default function EmailsPage() {
             if (!res.ok) {
                 const msg = data?.error || `Classification failed (status ${res.status})`;
                 setError(msg);
+            } else if (!data?.classifiedEmails) {
+                setError(data?.error || "Classification returned no results. Check the server logs for the Gemini response.");
             } else {
-                setEmails(data?.classifiedEmails || []);
+                setEmails(data.classifiedEmails);
+                if (Array.isArray(data?.warnings) && data.warnings.length) {
+                    setError(`Warning: ${data.warnings.join(" ")}`);
+                }
             }
         } catch (err) {
             console.error("Error classifying emails:", err);
-            setError("Failed to classify emails.");
+            setError(`Failed to classify emails: ${err.message || err}`);
         } finally {
             setClassifying(false);
         }
@@ -138,7 +144,12 @@ export default function EmailsPage() {
                 </button>
             </div>
 
-            {error && <p className="text-red-500 mb-2">{error}</p>}
+            {error && (
+                <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-700">
+                    <p className="font-semibold">Error</p>
+                    <p className="text-sm">{error}</p>
+                </div>
+            )}
 
             {/* Split Layout */}
             <div className="flex gap-6">

@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { init, getCached, setCached } from "./cache";
+import { NextResponse } from "next/server.js";
+import { init, getCached, setCached } from "./cache.js";
 
 export async function POST(req) {
     try {
@@ -55,6 +55,7 @@ export async function POST(req) {
 
         // Batch-classify: group uncached emails into batches to reduce API calls
         const classifiedEmails = [];
+        const warnings = [];
 
         // First, add cached values and collect uncached items
         const uncached = [];
@@ -67,7 +68,7 @@ export async function POST(req) {
             }
         }
 
-        const BATCH_SIZE = 8; // number of emails per Gemini call
+        const BATCH_SIZE = 2; // number of emails per Gemini call
         for (let i = 0; i < uncached.length; i += BATCH_SIZE) {
             const batch = uncached.slice(i, i + BATCH_SIZE);
 
@@ -82,6 +83,7 @@ export async function POST(req) {
 
             let attempts = 0;
             let respText = null;
+            let lastError = "";
             while (attempts < 4) {
                 attempts += 1;
                 try {
@@ -105,30 +107,36 @@ export async function POST(req) {
 
                     if (!res.ok) {
                         const body = await res.text();
-                        console.error(`Gemini API error (status=${res.status}):`, body);
+                        const error = `Gemini API error (status=${res.status}): ${body}`;
+                        console.error(error);
+                        lastError = error;
                         if (res.status === 429) {
-                            const backoff = 500 * Math.pow(2, attempts - 1);
+                            const backoff = 1000 * Math.pow(2, attempts - 1);
                             await wait(backoff);
                             continue;
                         }
-                        break;
+                        throw new Error(error);
                     }
 
                     const data = await res.json();
                     respText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
                     break;
                 } catch (err) {
+                    lastError = err?.message || String(err);
                     console.error("Batch classification error:", err);
-                    const backoff = 500 * Math.pow(2, attempts - 1);
+                    const backoff = 1000 * Math.pow(2, attempts - 1);
                     await wait(backoff);
                     continue;
                 }
             }
 
+            if (!respText) {
+                throw new Error(`Gemini classification failed after ${attempts} attempts. Last error: ${lastError || "no response"}`);
+            }
+
             // Try to extract JSON from the response
             let parsed = null;
             if (respText) {
-                // find first '[' or '{'
                 const start = respText.indexOf("[");
                 const end = respText.lastIndexOf("]");
                 if (start !== -1 && end !== -1 && end > start) {
@@ -146,9 +154,8 @@ export async function POST(req) {
                 for (const obj of parsed) {
                     const id = obj.id;
                     const categoryRaw = obj.category || obj.label || obj.type || "General";
-                    // normalize
-                    let category = String(categoryRaw).toString().trim();
-                    category = category.replace(/[^a-zA-Z]/g, "");
+                    const normalizedKey = String(categoryRaw).trim().toLowerCase().replace(/[^a-z]/g, "");
+                    let category = synonyms[normalizedKey] || normalizedKey;
                     category = category.charAt(0).toUpperCase() + category.slice(1).toLowerCase();
                     if (!allowedCategories.includes(category)) category = "General";
 
@@ -166,6 +173,8 @@ export async function POST(req) {
                     }
                 }
             } else {
+                warnings.push(`Unable to parse classification response for batch starting at index ${i}. Defaulted all ${batch.length} messages to General.`);
+                console.error("Gemini response could not be parsed as JSON array.", { respText });
                 // fallback: mark all in batch as General and cache
                 for (const e of batch) {
                     classifiedEmails.push({ ...e, category: "General" });
@@ -177,9 +186,9 @@ export async function POST(req) {
             await wait(300);
         }
 
-        return NextResponse.json({ classifiedEmails });
+        return NextResponse.json({ classifiedEmails, warnings });
     } catch (err) {
         console.error(err);
-        return NextResponse.json({ error: "Error during classification" }, { status: 500 });
+        return NextResponse.json({ error: err?.message || "Error during classification" }, { status: 500 });
     }
 }
