@@ -69,9 +69,14 @@ export default function EmailsPage() {
                 setError(data?.error || "Classification returned no results. Check the server logs for the Gemini response.");
             } else {
                 setEmails(data.classifiedEmails);
+                let warningMessage = "";
                 if (Array.isArray(data?.warnings) && data.warnings.length) {
-                    setError(`Warning: ${data.warnings.join(" ")}`);
+                    warningMessage += `Warning: ${data.warnings.join(" ")}`;
                 }
+                if (Array.isArray(data?.providersUsed) && data.providersUsed.length) {
+                    warningMessage += (warningMessage ? " " : "") + `Provider(s) used: ${data.providersUsed.join(", ")}`;
+                }
+                if (warningMessage) setError(warningMessage);
             }
         } catch (err) {
             console.error("Error classifying emails:", err);

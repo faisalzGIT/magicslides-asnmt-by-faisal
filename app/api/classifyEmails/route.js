@@ -135,6 +135,7 @@ export async function POST(req) {
         // Batch-classify: group uncached emails into batches to reduce API calls
         const classifiedEmails = [];
         const warnings = [];
+        const providersUsed = new Set();
 
         // First, add cached values and collect uncached items
         const uncached = [];
@@ -166,6 +167,7 @@ export async function POST(req) {
             async function runBatch() {
                 if (geminiApiKey) {
                     try {
+                        providersUsed.add("Gemini");
                         return await generateWithGemini(prompt);
                     } catch (err) {
                         lastError = err?.message || String(err);
@@ -176,6 +178,7 @@ export async function POST(req) {
 
                 if (openaiApiKey) {
                     try {
+                        providersUsed.add("OpenAI");
                         return await generateWithOpenAI(prompt);
                     } catch (err) {
                         lastError = err?.message || String(err);
@@ -241,7 +244,7 @@ export async function POST(req) {
             await wait(300);
         }
 
-        return NextResponse.json({ classifiedEmails, warnings });
+        return NextResponse.json({ classifiedEmails, warnings, providersUsed: Array.from(providersUsed) });
     } catch (err) {
         console.error(err);
         return NextResponse.json({ error: err?.message || "Error during classification" }, { status: 500 });
