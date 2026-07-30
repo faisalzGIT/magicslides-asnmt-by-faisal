@@ -5,14 +5,93 @@ export async function POST(req) {
     try {
         const { emails } = await req.json();
 
-        const apiKey = process.env.GEMINI_API_KEY;
+        const geminiApiKey = process.env.GEMINI_API_KEY;
+        const openaiApiKey = process.env.OPENAI_API_KEY;
 
-        if (!apiKey) {
-            return NextResponse.json({ error: "Missing Gemini API key in environment" }, { status: 500 });
+        if (!geminiApiKey && !openaiApiKey) {
+            return NextResponse.json({ error: "Missing Gemini and OpenAI API keys in environment" }, { status: 500 });
         }
 
         // Helper: wait
         const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+
+        async function generateWithGemini(prompt) {
+            let attempts = 0;
+            let lastError = "";
+            while (attempts < 4) {
+                attempts += 1;
+                try {
+                    const res = await fetch(
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "x-goog-api-key": geminiApiKey,
+                            },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }],
+                                generationConfig: {
+                                    temperature: 0.0,
+                                    maxOutputTokens: 800,
+                                },
+                            }),
+                        }
+                    );
+
+                    if (!res.ok) {
+                        const body = await res.text();
+                        const error = `Gemini API error (status=${res.status}): ${body}`;
+                        console.error(error);
+                        lastError = error;
+                        if (res.status === 429) {
+                            const backoff = 1000 * Math.pow(2, attempts - 1);
+                            await wait(backoff);
+                            continue;
+                        }
+                        throw new Error(error);
+                    }
+
+                    const data = await res.json();
+                    return data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                } catch (err) {
+                    lastError = err?.message || String(err);
+                    console.error("Gemini batch classification error:", err);
+                    const backoff = 1000 * Math.pow(2, attempts - 1);
+                    await wait(backoff);
+                }
+            }
+            throw new Error(`Gemini classification failed after ${attempts} attempts. Last error: ${lastError || "no response"}`);
+        }
+
+        async function generateWithOpenAI(prompt) {
+            const res = await fetch("https://api.openai.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${openaiApiKey}`,
+                },
+                body: JSON.stringify({
+                    model: "gpt-3.5-turbo",
+                    messages: [
+                        { role: "system", content: "You are an assistant that classifies emails into one of the allowed categories." },
+                        { role: "user", content: prompt },
+                    ],
+                    temperature: 0.0,
+                    max_tokens: 800,
+                }),
+            });
+
+            if (!res.ok) {
+                const body = await res.text();
+                const error = `OpenAI API error (status=${res.status}): ${body}`;
+                console.error(error);
+                throw new Error(error);
+            }
+
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content || "";
+        }
 
         // Initialize cache (best-effort)
         await init();
@@ -81,58 +160,34 @@ export async function POST(req) {
                 `For the following emails, return ONLY a JSON array of objects with keys \"id\" and \"category\". Category must be one of the allowed categories and be a single word. Example output: [{"id":"MSG_1","category":"Promotions"}, ...]\n\n` +
                 `Emails:\n${itemsText}\n\nRespond with JSON only.`;
 
-            let attempts = 0;
             let respText = null;
             let lastError = "";
-            while (attempts < 4) {
-                attempts += 1;
-                try {
-                    const res = await fetch(
-                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-                        {
-                            method: "POST",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "x-goog-api-key": apiKey,
-                            },
-                            body: JSON.stringify({
-                                contents: [{ parts: [{ text: prompt }] }],
-                                generationConfig: {
-                                    temperature: 0.0,
-                                    maxOutputTokens: 800,
-                                },
-                            }),
-                        }
-                    );
 
-                    if (!res.ok) {
-                        const body = await res.text();
-                        const error = `Gemini API error (status=${res.status}): ${body}`;
-                        console.error(error);
-                        lastError = error;
-                        if (res.status === 429) {
-                            const backoff = 1000 * Math.pow(2, attempts - 1);
-                            await wait(backoff);
-                            continue;
-                        }
-                        throw new Error(error);
+            async function runBatch() {
+                if (geminiApiKey) {
+                    try {
+                        return await generateWithGemini(prompt);
+                    } catch (err) {
+                        lastError = err?.message || String(err);
+                        warnings.push(`Gemini failed for batch starting at index ${i}: ${lastError}`);
+                        console.error("Gemini batch failed, falling back to OpenAI if available:", err);
                     }
-
-                    const data = await res.json();
-                    respText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-                    break;
-                } catch (err) {
-                    lastError = err?.message || String(err);
-                    console.error("Batch classification error:", err);
-                    const backoff = 1000 * Math.pow(2, attempts - 1);
-                    await wait(backoff);
-                    continue;
                 }
+
+                if (openaiApiKey) {
+                    try {
+                        return await generateWithOpenAI(prompt);
+                    } catch (err) {
+                        lastError = err?.message || String(err);
+                        warnings.push(`OpenAI failed for batch starting at index ${i}: ${lastError}`);
+                        console.error("OpenAI batch classification error:", err);
+                    }
+                }
+
+                throw new Error(`Classification failed after trying available providers. Last error: ${lastError || "no response"}`);
             }
 
-            if (!respText) {
-                throw new Error(`Gemini classification failed after ${attempts} attempts. Last error: ${lastError || "no response"}`);
-            }
+            respText = await runBatch();
 
             // Try to extract JSON from the response
             let parsed = null;
@@ -174,7 +229,7 @@ export async function POST(req) {
                 }
             } else {
                 warnings.push(`Unable to parse classification response for batch starting at index ${i}. Defaulted all ${batch.length} messages to General.`);
-                console.error("Gemini response could not be parsed as JSON array.", { respText });
+                console.error("AI classification response could not be parsed as JSON array.", { respText });
                 // fallback: mark all in batch as General and cache
                 for (const e of batch) {
                     classifiedEmails.push({ ...e, category: "General" });
