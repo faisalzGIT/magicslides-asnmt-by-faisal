@@ -53,35 +53,35 @@ export async function POST(req) {
             general: "General",
         };
 
-        // Make requests sequentially with retries/backoff to avoid hitting rate limits
+        // Batch-classify: group uncached emails into batches to reduce API calls
         const classifiedEmails = [];
+
+        // First, add cached values and collect uncached items
+        const uncached = [];
         for (const email of emails) {
-            // If already cached, return cached category
             const cached = getCached(email.id);
             if (cached) {
                 classifiedEmails.push({ ...email, category: cached });
-                continue;
+            } else {
+                uncached.push(email);
             }
-            const prompt = `
-Classify this email into one of these: Important, Promotions, Social, Marketing, Spam, General.
+        }
 
-Examples:
-- "Meeting tomorrow at 9AM" → Important
-- "50% OFF on shoes" → Promotions
-- "You have a new Instagram follower" → Social
-- "Our monthly product newsletter" → Marketing
-- "Claim your free gift" → Spam
+        const BATCH_SIZE = 8; // number of emails per Gemini call
+        for (let i = 0; i < uncached.length; i += BATCH_SIZE) {
+            const batch = uncached.slice(i, i + BATCH_SIZE);
 
-Email:
-Subject: ${email.subject}
-From: ${email.from}
-Snippet: ${email.snippet}
+            // Construct prompt listing emails and asking for JSON output
+            const itemsText = batch
+                .map((e, idx) => `ID:${e.id}\nSubject: ${e.subject || ""}\nFrom: ${e.from || ""}\nSnippet: ${e.snippet || ""}`)
+                .join("\n---\n");
 
-Answer with only one word from the list.
-`;
+            const prompt = `You are an assistant that classifies emails into one of these categories: ${allowedCategories.join(", ")}.\n\n` +
+                `For the following emails, return ONLY a JSON array of objects with keys \"id\" and \"category\". Category must be one of the allowed categories and be a single word. Example output: [{"id":"MSG_1","category":"Promotions"}, ...]\n\n` +
+                `Emails:\n${itemsText}\n\nRespond with JSON only.`;
 
             let attempts = 0;
-            let category = "General";
+            let respText = null;
             while (attempts < 4) {
                 attempts += 1;
                 try {
@@ -96,83 +96,85 @@ Answer with only one word from the list.
                             body: JSON.stringify({
                                 contents: [{ parts: [{ text: prompt }] }],
                                 generationConfig: {
-                                    temperature: 0.3,
-                                    maxOutputTokens: 20,
+                                    temperature: 0.0,
+                                    maxOutputTokens: 800,
                                 },
                             }),
                         }
                     );
 
-                    // If we hit a rate limit or server error, handle it
                     if (!res.ok) {
                         const body = await res.text();
                         console.error(`Gemini API error (status=${res.status}):`, body);
-                        // If 429 Too Many Requests, retry with exponential backoff
                         if (res.status === 429) {
-                            const backoff = 200 * Math.pow(2, attempts - 1);
+                            const backoff = 500 * Math.pow(2, attempts - 1);
                             await wait(backoff);
                             continue;
                         }
-                        // For other errors, don't retry many times
                         break;
                     }
 
                     const data = await res.json();
-
-                    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-                    raw = raw.split("\n")[0].trim();
-                    const lowered = raw.toLowerCase();
-
-                    // Try to match any allowed category name inside the response
-                    let matched = null;
-                    for (const c of allowedCategories) {
-                        const lc = c.toLowerCase();
-                        const re = new RegExp("\\b" + lc + "\\b", "i");
-                        if (re.test(lowered)) {
-                            matched = c;
-                            break;
-                        }
-                    }
-
-                    // Try synonyms
-                    if (!matched) {
-                        for (const [key, val] of Object.entries(synonyms)) {
-                            if (lowered.includes(key)) {
-                                matched = val;
-                                break;
-                            }
-                        }
-                    }
-
-                    // Fallback: sanitize first token
-                    if (!matched) {
-                        let token = raw.replace(/[^a-zA-Z ]/g, "").split(" ")[0] || "General";
-                        token = token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
-                        if (allowedCategories.includes(token)) matched = token;
-                    }
-
-                    category = matched || "General";
-
-                    break; // success
+                    respText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                    break;
                 } catch (err) {
-                    console.error("Error calling Gemini API:", err);
-                    const backoff = 200 * Math.pow(2, attempts - 1);
+                    console.error("Batch classification error:", err);
+                    const backoff = 500 * Math.pow(2, attempts - 1);
                     await wait(backoff);
                     continue;
                 }
             }
 
-            classifiedEmails.push({ ...email, category });
-
-            // Save to cache (best-effort)
-            try {
-                await setCached(email.id, category);
-            } catch (e) {
-                // ignore cache set errors
+            // Try to extract JSON from the response
+            let parsed = null;
+            if (respText) {
+                // find first '[' or '{'
+                const start = respText.indexOf("[");
+                const end = respText.lastIndexOf("]");
+                if (start !== -1 && end !== -1 && end > start) {
+                    const jsonStr = respText.slice(start, end + 1);
+                    try {
+                        parsed = JSON.parse(jsonStr);
+                    } catch (e) {
+                        console.error("Failed to parse JSON from Gemini response:", e, jsonStr);
+                    }
+                }
             }
 
-            // Small pause between requests to reduce burst rate
-            await wait(150);
+            if (Array.isArray(parsed)) {
+                // Apply returned categories and cache them
+                for (const obj of parsed) {
+                    const id = obj.id;
+                    const categoryRaw = obj.category || obj.label || obj.type || "General";
+                    // normalize
+                    let category = String(categoryRaw).toString().trim();
+                    category = category.replace(/[^a-zA-Z]/g, "");
+                    category = category.charAt(0).toUpperCase() + category.slice(1).toLowerCase();
+                    if (!allowedCategories.includes(category)) category = "General";
+
+                    const email = batch.find((e) => e.id === id);
+                    if (email) {
+                        classifiedEmails.push({ ...email, category });
+                        try { await setCached(id, category); } catch (e) {}
+                    }
+                }
+                // For any that weren't returned, fallback to General
+                for (const e of batch) {
+                    if (!classifiedEmails.find((c) => c.id === e.id)) {
+                        classifiedEmails.push({ ...e, category: "General" });
+                        try { await setCached(e.id, "General"); } catch (e) {}
+                    }
+                }
+            } else {
+                // fallback: mark all in batch as General and cache
+                for (const e of batch) {
+                    classifiedEmails.push({ ...e, category: "General" });
+                    try { await setCached(e.id, "General"); } catch (er) {}
+                }
+            }
+
+            // brief pause between batches
+            await wait(300);
         }
 
         return NextResponse.json({ classifiedEmails });
