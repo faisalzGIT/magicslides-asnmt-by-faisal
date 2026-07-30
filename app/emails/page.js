@@ -8,16 +8,22 @@ export default function EmailsPage() {
     const [loading, setLoading] = useState(false);
     const [classifying, setClassifying] = useState(false);
     const [error, setError] = useState("");
-    const MAX_CLASSIFY = 15;
+    const MAX_CLASSIFY = 10;
     const [emailCount, setEmailCount] = useState(10);
     const [selectedEmail, setSelectedEmail] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
 
     const badgeClasses = {
         Important: "bg-green-50 text-green-800 border-green-100",
+        Promotions: "bg-amber-50 text-amber-800 border-amber-100",
         Marketing: "bg-orange-50 text-orange-800 border-orange-100",
         Spam: "bg-red-50 text-red-800 border-red-100",
         General: "bg-gray-50 text-gray-800 border-gray-100",
+        Updates: "bg-blue-50 text-blue-800 border-blue-100",
+        Finance: "bg-indigo-50 text-indigo-800 border-indigo-100",
+        Travel: "bg-purple-50 text-purple-800 border-purple-100",
+        Personal: "bg-pink-50 text-pink-800 border-pink-100",
+        Work: "bg-lime-50 text-lime-800 border-lime-100",
     };
 
     // Fetch emails

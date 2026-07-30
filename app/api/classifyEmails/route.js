@@ -17,6 +17,42 @@ export async function POST(req) {
         // Initialize cache (best-effort)
         await init();
 
+        // Categories the classifier should return
+        const allowedCategories = [
+            "Important",
+            "Promotions",
+            "Social",
+            "Marketing",
+            "Spam",
+            "General",
+            "Updates",
+            "Finance",
+            "Travel",
+            "Personal",
+            "Work",
+        ];
+
+        // Simple synonyms map to normalize possible responses
+        const synonyms = {
+            promo: "Promotions",
+            promotion: "Promotions",
+            newsletter: "Marketing",
+            invoice: "Finance",
+            billing: "Finance",
+            trip: "Travel",
+            booking: "Travel",
+            boss: "Work",
+            meeting: "Work",
+            friend: "Social",
+            social: "Social",
+            update: "Updates",
+            updates: "Updates",
+            personal: "Personal",
+            important: "Important",
+            spam: "Spam",
+            general: "General",
+        };
+
         // Make requests sequentially with retries/backoff to avoid hitting rate limits
         const classifiedEmails = [];
         for (const email of emails) {
@@ -83,14 +119,39 @@ Answer with only one word from the list.
 
                     const data = await res.json();
 
-                    category = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "General";
-                    category = category.split("\n")[0].trim();
-                    category = category.replace(/[^a-zA-Z]/g, "");
-                    category = category.charAt(0).toUpperCase() + category.slice(1).toLowerCase();
+                    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+                    raw = raw.split("\n")[0].trim();
+                    const lowered = raw.toLowerCase();
 
-                    if (!["Important", "Promotions", "Social", "Marketing", "Spam", "General"].includes(category)) {
-                        category = "General";
+                    // Try to match any allowed category name inside the response
+                    let matched = null;
+                    for (const c of allowedCategories) {
+                        const lc = c.toLowerCase();
+                        const re = new RegExp("\\b" + lc + "\\b", "i");
+                        if (re.test(lowered)) {
+                            matched = c;
+                            break;
+                        }
                     }
+
+                    // Try synonyms
+                    if (!matched) {
+                        for (const [key, val] of Object.entries(synonyms)) {
+                            if (lowered.includes(key)) {
+                                matched = val;
+                                break;
+                            }
+                        }
+                    }
+
+                    // Fallback: sanitize first token
+                    if (!matched) {
+                        let token = raw.replace(/[^a-zA-Z ]/g, "").split(" ")[0] || "General";
+                        token = token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
+                        if (allowedCategories.includes(token)) matched = token;
+                    }
+
+                    category = matched || "General";
 
                     break; // success
                 } catch (err) {
