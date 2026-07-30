@@ -30,6 +30,15 @@ export async function GET(req) {
         );
 
         const data = await res.json();
+        if (!res.ok) {
+            console.error("Gmail list fetch failed:", res.status, data);
+            return NextResponse.json(
+                {
+                    error: `Gmail messages fetch failed (status ${res.status}): ${data?.error?.message || JSON.stringify(data)}`,
+                },
+                { status: res.status }
+            );
+        }
 
         // Extract message IDs
         const messageIds = data.messages?.map((m) => m.id) || [];
@@ -47,6 +56,10 @@ export async function GET(req) {
                 );
 
                 const emailData = await emailRes.json();
+                if (!emailRes.ok) {
+                    console.error("Gmail message fetch failed for id", id, emailRes.status, emailData);
+                    throw new Error(`Failed to fetch message ${id}: ${emailData?.error?.message || JSON.stringify(emailData)}`);
+                }
 
                 // Extract basic info (subject, sender, snippet)
                 const headers = emailData.payload.headers;

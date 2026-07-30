@@ -33,11 +33,16 @@ export default function EmailsPage() {
         try {
             const res = await fetch(`/api/fetchEmails?count=${emailCount}`);
             const data = await res.json();
-            setEmails(data?.emails || []);
-            setSelectedEmail(null);
+            if (!res.ok) {
+                setError(data?.error || `Failed to fetch emails (status ${res.status})`);
+                setEmails([]);
+            } else {
+                setEmails(data?.emails || []);
+                setSelectedEmail(null);
+            }
         } catch (err) {
             console.error("Error fetching emails:", err);
-            setError("Failed to fetch emails.");
+            setError(`Failed to fetch emails: ${err.message || err}`);
         } finally {
             setLoading(false);
         }
