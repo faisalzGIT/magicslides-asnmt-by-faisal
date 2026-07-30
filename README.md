@@ -143,3 +143,7 @@ This project showcases:
 - **Full-stack Next.js development**
 
 Built with ❤️ by **Mohammad Faisal** and developed with assistance from **GitHub Copilot**  
+<<<<<<< HEAD
+=======
+
+>>>>>>> 737f04fe09a2c1d38b27f8227dd2f0b140f63bcf
