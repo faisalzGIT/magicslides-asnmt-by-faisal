@@ -3,11 +3,11 @@
  * 
  * This is the landing page that displays:
  * - Authentication UI when user is not logged in (sign in with Google)
- * - User dashboard with profile info and Gemini API key input when logged in
+ * - User dashboard with profile info and OpenAI-powered email classification when logged in
  * 
  * Features:
  * - NextAuth Google OAuth integration
- * - Secure local API key storage
+ * - OpenAI-powered classification on the server-side
  * - Responsive design for mobile and desktop
  */
 
@@ -26,17 +26,20 @@ export default function Home() {
     //   {session && console.log("Session:", session.user);}
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-slate-50 flex items-center justify-center  md:px-4">
+        <div className="min-h-screen bg-linear-to-b from-slate-900 to-slate-800 text-slate-50 flex items-center justify-center  md:px-4">
             {/* Main card container - centered with max width for readability */}
             <div className="max-w-4xl md:pt-[5%] pt-4 w-full h-screen bg-white/5 backdrop-blur-md border border-white/10 md:p-10 p-3 shadow-2xl">
                 {/* Header with branding */}
                 <div className="flex flex-col items-center justify-center  gap-4 mb-8">
                     {/* AI logo badge - gradient with shadow */}
-                    <div className="flex-none w-14 h-14 bg-gradient-to-br  text-slate-900 rounded-lg flex items-center justify-center font-bold text-lg shadow-lg"><img src="/gemini-logo.png" alt="gemini-logo" /></div>
-                    {/* App title and description */}
+                    <div className="flex-none w-14 h-14 bg-linear-to-br from-amber-200 to-amber-400 text-slate-900 rounded-lg flex items-center justify-center font-bold text-lg shadow-lg">
+                        <svg viewBox="0 0 24 24" className="w-8 h-8" fill="currentColor" aria-hidden="true">
+                            <path d="M4 4h16v2H4V4zm0 6h16v2H4v-2zm0 6h16v2H4v-2z" />
+                        </svg>
+                    </div>
                     <div className="flex justify-center items-center flex-col">
                         <h1 className="md:text-5xl text-4xl font-bold">MailMind AI</h1>
-                        <p className="text-slate-400 text-sm">Intelligent Inbox Classifier Powered by Gemini </p>
+                        <p className="text-slate-400 text-sm">Intelligent Inbox Classifier Powered by OpenAI</p>
                     </div>
                 </div>
 
@@ -53,11 +56,11 @@ export default function Home() {
                                 </div>
                                 <h2 className="font-semibold text-lg">Welcome Back</h2>
                             </div>
-                            <p className="text-slate-300 text-sm leading-relaxed">Sign in with your Google account to fetch and organize your emails. Your API key stays secure in your browser.</p>
+                            <p className="text-slate-300 text-sm leading-relaxed">Sign in with your Google account to fetch and organize your emails. Classification runs securely on the server using OpenAI.</p>
                         </div>
 
                         {/* Right card: Call-to-action with sign in button */}
-                        <div className="p-6 rounded-xl bg-gradient-to-b from-amber-500/20 to-transparent border border-amber-400/30 flex flex-col justify-between">
+                        <div className="p-6 rounded-xl bg-linear-to-b from-amber-500/20 to-transparent border border-amber-400/30 flex flex-col justify-between">
                             <div className="mb-4">
                                 <h2 className="font-semibold text-lg text-amber-100 mb-1">Ready to Get Started?</h2>
                                 <p className="text-sm text-amber-200/70">One click to connect and classify.</p>
@@ -90,7 +93,7 @@ export default function Home() {
                                     <img src={session.user.image} alt={session.user.name} className="md:w-20 w-16 md:h-20 h-16 rounded-full ring-2 ring-amber-400/50 shadow-lg" />
                                 ) : (
                                     // Fallback: Show user initials in a gradient circle if image not available
-                                    <div className="w-16 h-16 rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-900 flex items-center justify-center font-bold text-lg ring-2 ring-amber-400/50 shadow-lg">
+                                    <div className="w-16 h-16 rounded-full bg-linear-to-br from-amber-400 to-amber-500 text-slate-900 flex items-center justify-center font-bold text-lg ring-2 ring-amber-400/50 shadow-lg">
                                         {(session?.user?.name || "U").split(" ").map((s) => s[0]).slice(0, 2).join("")}
                                     </div>
                                 )}

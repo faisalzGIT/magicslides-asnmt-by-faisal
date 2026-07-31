@@ -1,6 +1,6 @@
 # 📨 MailMind AI — Intelligent Inbox Classifier
 
-This project is a **Next.js App Router**–based web app that connects with **Google OAuth** and **Gmail API** to fetch user emails and classify them using **Google Gemini API model: gemini-2.0-flash**.  
+This project is a **Next.js App Router**–based web app that connects with **Google OAuth** and **Gmail API** to fetch user emails and classify them using **OpenAI ChatGPT**.
 
 ---
 
@@ -9,7 +9,7 @@ This project is a **Next.js App Router**–based web app that connects with **Go
 - **Tailwind CSS** for styling
 - **NextAuth.js** for Google OAuth authentication
 - **Gmail API** for fetching emails
-- **Gemini API (Google AI)** for email classification
+- **OpenAI ChatGPT** for email classification
 - **JavaScript (ESNext)**
 
 ---
@@ -26,7 +26,7 @@ This project is a **Next.js App Router**–based web app that connects with **Go
 - User can choose how many emails to fetch (10, 15, 20, 25, 30).
 
 ### 🧠 Classification
-- Classifies emails into **Promotions**, **Social**, **Important**, and **General** categories using **Gemini API**.
+- Classifies emails into **Promotions**, **Social**, **Important**, and **General** categories using **OpenAI ChatGPT**.
 - Displays dynamic color-coded tags on each email.
 
 ### 💬 Email Detail View
@@ -43,7 +43,7 @@ This project is a **Next.js App Router**–based web app that connects with **Go
 ### 💎 UX Enhancements
 - Shimmer placeholders while loading.
 - Error handling & real-time feedback messages.
-- Persistent Gemini API key storage.
+- Server-side OpenAI classification with no client API key entry required.
 
 ---
 
@@ -68,7 +68,6 @@ This project is a **Next.js App Router**–based web app that connects with **Go
  ┗ 📜 page.js
 
 📁 components/
- ┣ 📜 AIKeyInput.js
  ┗ 📜 ShimmerCard.js
 
 📜 .env.local
@@ -93,6 +92,7 @@ GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 NEXTAUTH_SECRET=your_nextauth_secret
 NEXTAUTH_URL=http://localhost:3000
+OPENAI_API_KEY=your_openai_api_key
 ```
 
 ---
@@ -103,7 +103,7 @@ NEXTAUTH_URL=http://localhost:3000
 Fetches user emails from Gmail API.
 
 ### `/api/classifyEmails`
-Classifies fetched emails using Gemini API.
+Classifies fetched emails using OpenAI ChatGPT.
 
 ---
 
@@ -111,7 +111,7 @@ Classifies fetched emails using Gemini API.
 1. **User logs in** with Google OAuth.
 2. **Fetch Emails** → Gmail API retrieves email list.
 3. **Emails display** with subject, sender, and snippet.
-4. **Classify Emails** → Gemini API predicts categories.
+4. **Classify Emails** → OpenAI ChatGPT predicts categories.
 5. **Tags update** on UI (Promotions, Social, etc.).
 6. **Click an email** → Opens detailed content panel.
 
@@ -138,12 +138,8 @@ Then open [http://localhost:3000](http://localhost:3000).
 ## 🏁 Conclusion
 This project showcases:
 - **Google OAuth & Gmail API integration**
-- **AI-based classification with Gemini model: gemini-2.0-flash**
+- **AI-based classification with OpenAI ChatGPT**
 - **Clean UI built with Tailwind CSS**
 - **Full-stack Next.js development**
 
-Built with ❤️ by **Mohammad Faisal** and developed with assistance from **GitHub Copilot**  
-<<<<<<< HEAD
-=======
-
->>>>>>> 737f04fe09a2c1d38b27f8227dd2f0b140f63bcf
+Built with ❤️ by **Mohammad Faisal** and developed with assistance from **GitHub Copilot**

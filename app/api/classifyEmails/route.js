@@ -5,46 +5,45 @@ export async function POST(req) {
     try {
         const { emails } = await req.json();
 
-        const geminiApiKey = process.env.GEMINI_API_KEY;
         const openaiApiKey = process.env.OPENAI_API_KEY;
+        const openAiModel = process.env.OPENAI_MODEL || "gpt-3.5-turbo";
 
-        if (!geminiApiKey && !openaiApiKey) {
-            return NextResponse.json({ error: "Missing Gemini and OpenAI API keys in environment" }, { status: 500 });
+        if (!openaiApiKey) {
+            return NextResponse.json({ error: "Missing OpenAI API key in environment" }, { status: 500 });
         }
 
         // Helper: wait
         const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
-        async function generateWithGemini(prompt) {
+        async function generateWithOpenAI(prompt) {
             let attempts = 0;
             let lastError = "";
-            while (attempts < 4) {
+            while (attempts < 3) {
                 attempts += 1;
                 try {
-                    const res = await fetch(
-                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-                        {
-                            method: "POST",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "x-goog-api-key": geminiApiKey,
-                            },
-                            body: JSON.stringify({
-                                contents: [{ parts: [{ text: prompt }] }],
-                                generationConfig: {
-                                    temperature: 0.0,
-                                    maxOutputTokens: 800,
-                                },
-                            }),
-                        }
-                    );
+                    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Authorization: `Bearer ${openaiApiKey}`,
+                        },
+                        body: JSON.stringify({
+                            model: openAiModel,
+                            messages: [
+                                { role: "system", content: "You are an assistant that classifies emails into one of the allowed categories." },
+                                { role: "user", content: prompt },
+                            ],
+                            temperature: 0.0,
+                            max_tokens: 800,
+                        }),
+                    });
 
                     if (!res.ok) {
                         const body = await res.text();
-                        const error = `Gemini API error (status=${res.status}): ${body}`;
+                        const error = `OpenAI API error (status=${res.status}): ${body}`;
                         console.error(error);
                         lastError = error;
-                        if (res.status === 429) {
+                        if (res.status >= 500) {
                             const backoff = 1000 * Math.pow(2, attempts - 1);
                             await wait(backoff);
                             continue;
@@ -53,44 +52,15 @@ export async function POST(req) {
                     }
 
                     const data = await res.json();
-                    return data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                    return data?.choices?.[0]?.message?.content || "";
                 } catch (err) {
                     lastError = err?.message || String(err);
-                    console.error("Gemini batch classification error:", err);
+                    console.error("OpenAI batch classification error:", err);
                     const backoff = 1000 * Math.pow(2, attempts - 1);
                     await wait(backoff);
                 }
             }
-            throw new Error(`Gemini classification failed after ${attempts} attempts. Last error: ${lastError || "no response"}`);
-        }
-
-        async function generateWithOpenAI(prompt) {
-            const res = await fetch("https://api.openai.com/v1/chat/completions", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${openaiApiKey}`,
-                },
-                body: JSON.stringify({
-                    model: "gpt-3.5-turbo",
-                    messages: [
-                        { role: "system", content: "You are an assistant that classifies emails into one of the allowed categories." },
-                        { role: "user", content: prompt },
-                    ],
-                    temperature: 0.0,
-                    max_tokens: 800,
-                }),
-            });
-
-            if (!res.ok) {
-                const body = await res.text();
-                const error = `OpenAI API error (status=${res.status}): ${body}`;
-                console.error(error);
-                throw new Error(error);
-            }
-
-            const data = await res.json();
-            return data?.choices?.[0]?.message?.content || "";
+            throw new Error(`OpenAI classification failed after ${attempts} attempts. Last error: ${lastError || "no response"}`);
         }
 
         // Initialize cache (best-effort)
@@ -135,7 +105,6 @@ export async function POST(req) {
         // Batch-classify: group uncached emails into batches to reduce API calls
         const classifiedEmails = [];
         const warnings = [];
-        const providersUsed = new Set();
 
         // First, add cached values and collect uncached items
         const uncached = [];
@@ -148,7 +117,7 @@ export async function POST(req) {
             }
         }
 
-        const BATCH_SIZE = 2; // number of emails per Gemini call
+        const BATCH_SIZE = 5;
         for (let i = 0; i < uncached.length; i += BATCH_SIZE) {
             const batch = uncached.slice(i, i + BATCH_SIZE);
 
@@ -165,29 +134,14 @@ export async function POST(req) {
             let lastError = "";
 
             async function runBatch() {
-                if (geminiApiKey) {
-                    try {
-                        providersUsed.add("Gemini");
-                        return await generateWithGemini(prompt);
-                    } catch (err) {
-                        lastError = err?.message || String(err);
-                        warnings.push(`Gemini failed for batch starting at index ${i}: ${lastError}`);
-                        console.error("Gemini batch failed, falling back to OpenAI if available:", err);
-                    }
+                try {
+                    return await generateWithOpenAI(prompt);
+                } catch (err) {
+                    lastError = err?.message || String(err);
+                    warnings.push(`OpenAI failed for batch starting at index ${i}: ${lastError}`);
+                    console.error("OpenAI batch classification error:", err);
+                    throw err;
                 }
-
-                if (openaiApiKey) {
-                    try {
-                        providersUsed.add("OpenAI");
-                        return await generateWithOpenAI(prompt);
-                    } catch (err) {
-                        lastError = err?.message || String(err);
-                        warnings.push(`OpenAI failed for batch starting at index ${i}: ${lastError}`);
-                        console.error("OpenAI batch classification error:", err);
-                    }
-                }
-
-                throw new Error(`Classification failed after trying available providers. Last error: ${lastError || "no response"}`);
             }
 
             respText = await runBatch();
@@ -202,7 +156,7 @@ export async function POST(req) {
                     try {
                         parsed = JSON.parse(jsonStr);
                     } catch (e) {
-                        console.error("Failed to parse JSON from Gemini response:", e, jsonStr);
+                        console.error("Failed to parse JSON from OpenAI response:", e, jsonStr);
                     }
                 }
             }
@@ -244,7 +198,7 @@ export async function POST(req) {
             await wait(300);
         }
 
-        return NextResponse.json({ classifiedEmails, warnings, providersUsed: Array.from(providersUsed) });
+        return NextResponse.json({ classifiedEmails, warnings });
     } catch (err) {
         console.error(err);
         return NextResponse.json({ error: err?.message || "Error during classification" }, { status: 500 });
