@@ -105,6 +105,9 @@ Fetches user emails from Gmail API.
 ### `/api/classifyEmails`
 Classifies fetched emails using OpenAI ChatGPT.
 
+### `/api/health`
+Returns health info and confirms whether required environment variables are present.
+
 ---
 
 ## 🧠 How It Works
